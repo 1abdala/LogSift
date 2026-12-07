@@ -51,6 +51,13 @@ logsift:
       threshold: 20      # HTTP 404 responses ...
       window: 5m         # ... for one IP within 5 minutes
 
+server:
+  servlet:
+    session:
+      # Flash messages use the HTTP session. Without this, Tomcat may append ";jsessionid=..."
+      # to redirect URLs, which leaks the session id into logs, history and Referer headers.
+      tracking-modes: cookie
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html

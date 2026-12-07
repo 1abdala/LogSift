@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<!-- Spring Boot renders this for browser requests that fail (instead of the "Whitelabel" page). -->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{fragments :: head('Error')}"></head>
+<body>
+<header th:replace="~{fragments :: nav('')}"></header>
+<main>
+    <section class="card">
+        <h2 th:text="${status} + ' ' + ${error}">500 Internal Server Error</h2>
+        <p class="muted">Something went wrong with this request.</p>
+        <p><a th:href="@{/}">Back to the upload page</a></p>
+    </section>
+</main>
+</body>
+</html>

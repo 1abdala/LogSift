@@ -68,8 +68,8 @@ public class IngestionController {
         return jobService.get(id);
     }
 
-    /** Never trust the client's file name: strip any path and limit the length. */
-    static String safeFileName(MultipartFile file) {
+    /** Never trust the client's file name: strip any path and limit the length. Also used by the web page. */
+    public static String safeFileName(MultipartFile file) {
         String name = StringUtils.getFilename(StringUtils.cleanPath(
                 file.getOriginalFilename() == null ? "" : file.getOriginalFilename()));
         if (!StringUtils.hasText(name)) {

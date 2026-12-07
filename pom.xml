@@ -32,6 +32,12 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
+        <!-- Server-side HTML templates for the web pages (upload, events, alerts). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-thymeleaf</artifactId>
+        </dependency>
+
         <!-- JPA/Hibernate + Spring Data repositories + HikariCP connection pool. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

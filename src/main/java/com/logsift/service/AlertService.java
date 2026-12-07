@@ -65,6 +65,11 @@ public class AlertService {
     }
 
     @Transactional(readOnly = true)
+    public long countOpen() {
+        return alertRepository.countByStatus(AlertStatus.OPEN);
+    }
+
+    @Transactional(readOnly = true)
     public AlertResponse get(long id) {
         return AlertResponse.from(find(id));
     }

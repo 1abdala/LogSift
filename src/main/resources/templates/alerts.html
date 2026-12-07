@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{fragments :: head('Alerts')}"></head>
+<body>
+<header th:replace="~{fragments :: nav('alerts')}"></header>
+<main>
+    <div th:replace="~{fragments :: flash}"></div>
+
+    <nav class="tabs">
+        <a th:href="@{/alerts}" th:classappend="${selectedStatus == null} ? 'active'">All</a>
+        <a th:each="s : ${alertStatuses}" th:href="@{/alerts(status=${s})}" th:text="${s}"
+           th:classappend="${s == selectedStatus} ? 'active'">OPEN</a>
+    </nav>
+
+    <section class="card">
+        <table>
+            <thead><tr><th>#</th><th>Rule</th><th>Source IP</th><th>First seen (UTC)</th><th>Last seen (UTC)</th><th class="num">Events</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>
+            <tr th:each="a : ${page.content()}">
+                <td th:text="${a.id()}">1</td>
+                <td><strong th:text="${a.ruleName()}">RULE</strong><div class="muted small" th:text="${a.description()}">desc</div></td>
+                <td><a th:href="@{/events(sourceIp=${a.sourceIp()}, from=${a.firstSeen()}, to=${a.lastSeen()})}" th:text="${a.sourceIp()}">ip</a></td>
+                <td class="nowrap" th:text="${#temporals.format(a.firstSeen(), 'yyyy-MM-dd HH:mm:ss')}">t</td>
+                <td class="nowrap" th:text="${#temporals.format(a.lastSeen(), 'yyyy-MM-dd HH:mm:ss')}">t</td>
+                <td class="num" th:text="${a.eventCount()}">0</td>
+                <td><span class="badge" th:classappend="${a.status().name()}" th:text="${a.status()}">OPEN</span></td>
+                <td class="nowrap">
+                    <!-- One small POST form per allowed transition (HTML forms cannot send PATCH). -->
+                    <form th:each="s : ${alertStatuses}" th:if="${s != a.status() and a.status().canTransitionTo(s)}"
+                          method="post" th:action="@{/alerts/{id}/status(id=${a.id()})}" class="inline">
+                        <input type="hidden" name="status" th:value="${s}">
+                        <button type="submit" class="small" th:text="${s.name() == 'OPEN'} ? 'Reopen' : (${s.name() == 'ACKNOWLEDGED'} ? 'Acknowledge' : 'Resolve')">Resolve</button>
+                    </form>
+                </td>
+            </tr>
+            <tr th:if="${page.content().isEmpty()}"><td colspan="8" class="muted">No alerts.</td></tr>
+            </tbody>
+        </table>
+        <nav class="pager" th:if="${page.totalPages() > 1}">
+            <a th:if="${page.page() > 0}" th:href="@{/alerts(status=${selectedStatus}, page=${page.page() - 1})}">&larr; Previous</a>
+            <span th:text="'Page ' + (${page.page()} + 1) + ' of ' + ${page.totalPages()}">Page 1</span>
+            <a th:if="${page.page() + 1 < page.totalPages()}" th:href="@{/alerts(status=${selectedStatus}, page=${page.page() + 1})}">Next &rarr;</a>
+        </nav>
+    </section>
+</main>
+</body>
+</html>

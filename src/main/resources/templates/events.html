@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{fragments :: head('Events')}"></head>
+<body>
+<header th:replace="~{fragments :: nav('events')}"></header>
+<main>
+    <!-- GET form: the filters end up in the URL, so a search can be bookmarked or shared. -->
+    <form method="get" th:action="@{/events}" class="card filters">
+        <label>From (UTC)<input type="datetime-local" step="1" name="from" th:value="${criteria.from()}"></label>
+        <label>To (UTC)<input type="datetime-local" step="1" name="to" th:value="${criteria.to()}"></label>
+        <label>Severity
+            <select name="severity">
+                <option value="">any</option>
+                <option th:each="s : ${severities}" th:value="${s}" th:text="${s}" th:selected="${s == criteria.severity()}">s</option>
+            </select>
+        </label>
+        <label>Format
+            <select name="sourceType">
+                <option value="">any</option>
+                <option th:each="t : ${sourceTypes}" th:value="${t}" th:text="${t}" th:selected="${t == criteria.sourceType()}">t</option>
+            </select>
+        </label>
+        <label>Type
+            <select name="eventType">
+                <option value="">any</option>
+                <option th:each="t : ${eventTypes}" th:value="${t}" th:text="${t}" th:selected="${t == criteria.eventType()}">t</option>
+            </select>
+        </label>
+        <label>Source IP<input name="sourceIp" th:value="${criteria.sourceIp()}" placeholder="203.0.113.45"></label>
+        <label>User<input name="username" th:value="${criteria.username()}"></label>
+        <label>Keyword<input name="keyword" th:value="${criteria.keyword()}" placeholder="in message"></label>
+        <div class="actions">
+            <button type="submit">Search</button>
+            <a th:href="@{/events}">Reset</a>
+        </div>
+    </form>
+
+    <div class="flash error" th:if="${errors}">
+        <strong>Invalid search:</strong>
+        <ul><li th:each="e : ${errors}" th:text="${e}">error</li></ul>
+    </div>
+
+    <section class="card" th:if="${page}">
+        <p class="muted" th:text="${page.totalElements()} + ' matching events'">0 matching events</p>
+        <table class="events">
+            <thead><tr><th>Time (UTC)</th><th>Severity</th><th>Type</th><th>Source IP</th><th>User</th><th>Host</th><th>HTTP</th><th>Message</th></tr></thead>
+            <tbody>
+            <tr th:each="e : ${page.content()}">
+                <td class="nowrap" th:text="${#temporals.format(e.eventTime(), 'yyyy-MM-dd HH:mm:ss')}">time</td>
+                <td><span class="sev" th:classappend="${e.severity().name()}" th:text="${e.severity()}">INFO</span></td>
+                <td th:text="${e.eventType()}">OTHER</td>
+                <td><a th:if="${e.sourceIp()}" th:href="@{/events(sourceIp=${e.sourceIp()})}" th:text="${e.sourceIp()}">ip</a></td>
+                <td th:text="${e.username()}">user</td>
+                <td th:text="${e.host()}">host</td>
+                <td th:text="${e.httpStatus()}">200</td>
+                <td class="msg" th:text="${e.message()}" th:title="${e.rawLine()}">message</td>
+            </tr>
+            <tr th:if="${page.content().isEmpty()}"><td colspan="8" class="muted">No events match these filters.</td></tr>
+            </tbody>
+        </table>
+        <nav class="pager" th:if="${page.totalPages() > 1}">
+            <a th:if="${page.page() > 0}" th:href="${pageLinkPrefix + (page.page() - 1)}">&larr; Previous</a>
+            <span th:text="'Page ' + (${page.page()} + 1) + ' of ' + ${page.totalPages()}">Page 1 of 1</span>
+            <a th:if="${page.page() + 1 < page.totalPages()}" th:href="${pageLinkPrefix + (page.page() + 1)}">Next &rarr;</a>
+        </nav>
+    </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{fragments :: head('Upload')}"></head>
+<body>
+<header th:replace="~{fragments :: nav('upload')}"></header>
+<main>
+    <div th:replace="~{fragments :: flash}"></div>
+
+    <section class="grid-2">
+        <div class="card">
+            <h2>Upload a log file</h2>
+            <!-- enctype multipart/form-data is required to send file content -->
+            <form method="post" th:action="@{/upload}" enctype="multipart/form-data" class="stack">
+                <label>File
+                    <input type="file" name="file" required>
+                </label>
+                <label>Format
+                    <select name="sourceType">
+                        <option th:each="t : ${sourceTypes}" th:value="${t}"
+                                th:text="${t.name() == 'AUTH_LOG'} ? 'Linux auth.log / syslog' : 'Apache/Nginx access log (combined)'">type</option>
+                    </select>
+                </label>
+                <button type="submit">Upload and analyse</button>
+            </form>
+        </div>
+
+        <div class="card" th:if="${result}">
+            <h2>Result</h2>
+            <dl class="kv">
+                <dt>File</dt><dd th:text="${result.job().fileName()}">auth.log</dd>
+                <dt>Status</dt><dd><span class="badge" th:text="${result.job().status()}">COMPLETED</span></dd>
+                <dt>Lines read</dt><dd th:text="${result.job().linesRead()}">0</dd>
+                <dt>Parsed</dt><dd th:text="${result.job().linesParsed()}">0</dd>
+                <dt>Failed</dt><dd th:text="${result.job().linesFailed()}">0</dd>
+                <dt>Alerts</dt><dd><a th:href="@{/alerts}" th:text="${result.alertsTriggered()} + ' created or updated'">0</a></dd>
+            </dl>
+            <div th:unless="${result.job().errorSample().isEmpty()}">
+                <h3>Malformed lines (sample)</h3>
+                <pre class="errors"><span th:each="e : ${result.job().errorSample()}" th:text="${e} + '&#10;'"></span></pre>
+            </div>
+        </div>
+
+        <div class="card" th:unless="${result}">
+            <h2>Overview</h2>
+            <div class="tiles">
+                <div class="tile"><span class="num" th:text="${stats.totalEvents()}">0</span><span>events</span></div>
+                <div class="tile"><a th:href="@{/alerts(status='OPEN')}"><span class="num" th:text="${openAlerts}">0</span></a><span>open alerts</span></div>
+                <div class="tile"><span class="num" th:text="${stats.logins().failed()}">0</span><span>failed logins</span></div>
+                <div class="tile"><span class="num" th:text="${stats.logins().successful()}">0</span><span>successful logins</span></div>
+            </div>
+            <h3>Events per hour, <span th:text="${stats.day()}">day</span> (UTC)</h3>
+            <div class="bars">
+                <div class="bar" th:each="h : ${stats.eventsPerHour()}"
+                     th:title="${h.hour()} + ':00 – ' + ${h.count()} + ' events'">
+                    <div class="fill" th:style="'height:' + (${maxHourly} == 0 ? 0 : ${h.count()} * 100 / ${maxHourly}) + '%'"></div>
+                    <span th:text="${h.hour()}">0</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2>Recent ingestion jobs</h2>
+        <table>
+            <thead><tr><th>#</th><th>File</th><th>Format</th><th>Status</th><th class="num">Read</th><th class="num">Parsed</th><th class="num">Failed</th><th>Started (UTC)</th></tr></thead>
+            <tbody>
+            <tr th:each="j : ${jobs}">
+                <td th:text="${j.id()}">1</td>
+                <td th:text="${j.fileName()}">auth.log</td>
+                <td th:text="${j.sourceType()}">AUTH_LOG</td>
+                <td><span class="badge" th:classappend="${j.status().name()}" th:text="${j.status()}">COMPLETED</span></td>
+                <td class="num" th:text="${j.linesRead()}">0</td>
+                <td class="num" th:text="${j.linesParsed()}">0</td>
+                <td class="num" th:text="${j.linesFailed()}">0</td>
+                <td th:text="${#temporals.format(j.startedAt(), 'yyyy-MM-dd HH:mm:ss')}">time</td>
+            </tr>
+            <tr th:if="${jobs.isEmpty()}"><td colspan="8" class="muted">No uploads yet. Try the files in /samples.</td></tr>
+            </tbody>
+        </table>
+    </section>
+</main>
+</body>
+</html>

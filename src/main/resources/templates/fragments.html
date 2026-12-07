@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<!--
+  Shared page parts, included with th:replace="~{fragments :: head('Title')}".
+  Security note: th:text HTML-escapes its value. Log lines are attacker-controlled
+  (a request path can contain <script>), so the templates never use th:utext.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:fragment="head(title)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title} + ' · LogSift'">LogSift</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body>
+<header th:fragment="nav(active)" class="topbar">
+    <a class="brand" th:href="@{/}">LogSift</a>
+    <nav>
+        <a th:href="@{/}" th:classappend="${active == 'upload'} ? 'active'">Upload</a>
+        <a th:href="@{/events}" th:classappend="${active == 'events'} ? 'active'">Events</a>
+        <a th:href="@{/alerts}" th:classappend="${active == 'alerts'} ? 'active'">Alerts</a>
+        <a th:href="@{/swagger-ui.html}">API</a>
+    </nav>
+</header>
+
+<div th:fragment="flash">
+    <div class="flash error" th:if="${error}" th:text="${error}">error</div>
+    <div class="flash ok" th:if="${message}" th:text="${message}">message</div>
+</div>
+</body>
+</html>
