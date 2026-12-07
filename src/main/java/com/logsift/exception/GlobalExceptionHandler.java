@@ -103,8 +103,8 @@ public class GlobalExceptionHandler {
     }
 
     /** Invalid alert status transition: the request is valid, but conflicts with the current state. */
-    @ExceptionHandler(InvalidStatusTransitionException.class)
-    public ResponseEntity<ApiError> handleConflict(InvalidStatusTransitionException ex, HttpServletRequest request) {
+    @ExceptionHandler({InvalidStatusTransitionException.class, DuplicateUploadException.class})
+    public ResponseEntity<ApiError> handleConflict(RuntimeException ex, HttpServletRequest request) {
         return build(HttpStatus.CONFLICT, ex.getMessage(), request, List.of());
     }
 

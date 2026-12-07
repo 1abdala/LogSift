@@ -32,6 +32,10 @@ public class IngestionJob {
     @Column(name = "source_type", nullable = false)
     private SourceType sourceType;
 
+    /** SHA-256 of the file content; unique, so the same file cannot be ingested twice. */
+    @Column(name = "content_sha256", columnDefinition = "CHAR(64)")
+    private String contentSha256;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private JobStatus status;
@@ -58,10 +62,12 @@ public class IngestionJob {
     protected IngestionJob() {
     }
 
-    public static IngestionJob start(String fileName, SourceType sourceType, LocalDateTime now) {
+    public static IngestionJob start(String fileName, SourceType sourceType, String contentSha256,
+                                     LocalDateTime now) {
         IngestionJob job = new IngestionJob();
         job.fileName = fileName;
         job.sourceType = sourceType;
+        job.contentSha256 = contentSha256;
         job.status = JobStatus.RUNNING;
         job.startedAt = now;
         return job;
@@ -86,6 +92,7 @@ public class IngestionJob {
     public void fail(LocalDateTime now, List<String> errorSamples, String reason) {
         status = JobStatus.FAILED;
         finishedAt = now;
+        contentSha256 = null; // release the hash so the same file can be uploaded again
         StringBuilder sb = new StringBuilder();
         errorSamples.forEach(e -> sb.append(e).append('\n'));
         sb.append("FATAL: ").append(reason);
@@ -95,6 +102,7 @@ public class IngestionJob {
     public Long getId() { return id; }
     public String getFileName() { return fileName; }
     public SourceType getSourceType() { return sourceType; }
+    public String getContentSha256() { return contentSha256; }
     public JobStatus getStatus() { return status; }
     public int getLinesRead() { return linesRead; }
     public int getLinesParsed() { return linesParsed; }

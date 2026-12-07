@@ -22,8 +22,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.net.URI;
 
 /**
@@ -46,14 +44,11 @@ public class IngestionController {
             + "Parses the file, stores events, runs detection rules and returns the ingestion job.")
     @PostMapping(path = "/api/uploads", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<UploadResponse> upload(@RequestParam("file") MultipartFile file,
-                                                 @RequestParam("sourceType") SourceType sourceType) throws IOException {
+                                                 @RequestParam("sourceType") SourceType sourceType) {
         if (file.isEmpty()) {
             throw new BadRequestException("Uploaded file is empty");
         }
-        UploadResponse response;
-        try (InputStream in = file.getInputStream()) {
-            response = UploadResponse.from(ingestionService.ingest(safeFileName(file), sourceType, in));
-        }
+        UploadResponse response = UploadResponse.from(ingestionService.ingest(safeFileName(file), sourceType, file));
         // 201 Created with a Location header pointing at the new job resource.
         URI location = ServletUriComponentsBuilder.fromCurrentContextPath()
                 .path("/api/jobs/{id}").buildAndExpand(response.job().id()).toUri();

@@ -3,6 +3,7 @@ package com.logsift.service;
 import com.logsift.domain.IngestionJob;
 import com.logsift.domain.JobStatus;
 import com.logsift.domain.SourceType;
+import com.logsift.exception.DuplicateUploadException;
 import com.logsift.exception.IngestionException;
 import com.logsift.parser.AccessLogParser;
 import com.logsift.parser.AuthLogParser;
@@ -16,17 +17,19 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.io.InputStreamSource;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.ByteArrayInputStream;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -35,9 +38,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -69,16 +74,56 @@ class IngestionServiceTest {
         LogParserFactory factory = new LogParserFactory(List.of(new AuthLogParser(CLOCK), new AccessLogParser()));
         service = new IngestionService(factory, jobRepository, eventInserter, detectionService, CLOCK);
 
-        // Simulate the database assigning id 42 on save.
-        when(jobRepository.save(any(IngestionJob.class))).thenAnswer(invocation -> {
+        // Simulate the database assigning id 42 on save. lenient(): the duplicate-upload test
+        // never reaches save(), and Mockito's strict mode would otherwise flag the unused stub.
+        lenient().when(jobRepository.save(any(IngestionJob.class))).thenAnswer(invocation -> {
             IngestionJob job = invocation.getArgument(0);
             ReflectionTestUtils.setField(job, "id", 42L);
             return job;
         });
+        lenient().when(jobRepository.findByContentSha256(anyString())).thenReturn(Optional.empty());
     }
 
-    private static InputStream stream(String content) {
-        return new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8));
+    /** InputStreamSource is a functional interface: a lambda that opens a fresh stream each time. */
+    private static InputStreamSource stream(String content) {
+        return () -> new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void identicalFileIsRejectedAsDuplicate() {
+        // Regression test: see DEBUGGING.md, bug #2 (re-upload doubled events and caused false alerts).
+        IngestionJob earlier = IngestionJob.start("auth.log", SourceType.AUTH_LOG, "x", CLOCK.instant().atZone(ZoneOffset.UTC).toLocalDateTime());
+        ReflectionTestUtils.setField(earlier, "id", 7L);
+        String hash = IngestionService.sha256(stream(GOOD_LINE));
+        when(jobRepository.findByContentSha256(hash)).thenReturn(Optional.of(earlier));
+
+        assertThatThrownBy(() -> service.ingest("copy-of-auth.log", SourceType.AUTH_LOG, stream(GOOD_LINE)))
+                .isInstanceOf(DuplicateUploadException.class)
+                .hasMessage("This file was already uploaded as job 7");
+        verify(jobRepository, never()).save(any());
+        verify(eventInserter, never()).insertAll(anyLong(), anyList());
+    }
+
+    @Test
+    void concurrentDuplicateCaughtByUniqueConstraint() {
+        when(jobRepository.save(any(IngestionJob.class))).thenThrow(new DataIntegrityViolationException("uk_jobs_content_sha256"));
+
+        assertThatThrownBy(() -> service.ingest("auth.log", SourceType.AUTH_LOG, stream(GOOD_LINE)))
+                .isInstanceOf(DuplicateUploadException.class);
+    }
+
+    @Test
+    void hashIsStoredOnTheJob() {
+        IngestionJob job = service.ingest("auth.log", SourceType.AUTH_LOG, stream(GOOD_LINE)).job();
+
+        assertThat(job.getContentSha256()).hasSize(64).isEqualTo(IngestionService.sha256(stream(GOOD_LINE)));
+    }
+
+    @Test
+    void sha256OfKnownInput() {
+        // Well-known test vector: SHA-256("abc")
+        assertThat(IngestionService.sha256(stream("abc")))
+                .isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }
 
     @Test
@@ -151,6 +196,7 @@ class IngestionServiceTest {
         verify(jobRepository, times(2)).save(saved.capture());
         IngestionJob job = saved.getValue();
         assertThat(job.getStatus()).isEqualTo(JobStatus.FAILED);
+        assertThat(job.getContentSha256()).isNull(); // released so the file can be retried
         assertThat(job.getErrorSample()).contains("FATAL: DataAccessResourceFailureException: connection lost");
         verify(detectionService, never()).runForJob(anyLong());
     }

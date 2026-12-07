@@ -2,6 +2,7 @@ package com.logsift.service;
 
 import com.logsift.domain.IngestionJob;
 import com.logsift.domain.SourceType;
+import com.logsift.exception.DuplicateUploadException;
 import com.logsift.exception.IngestionException;
 import com.logsift.parser.LogParser;
 import com.logsift.parser.LogParserFactory;
@@ -11,13 +12,19 @@ import com.logsift.repository.IngestionJobRepository;
 import com.logsift.repository.LogEventBatchInserter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.io.InputStreamSource;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -61,14 +68,33 @@ public class IngestionService {
         this.clock = clock;
     }
 
-    public IngestionResult ingest(String fileName, SourceType sourceType, InputStream input) {
+    /**
+     * @param source the file content; read twice (hash, then parse). MultipartFile implements
+     *               InputStreamSource, and Spring keeps the upload in memory or a temp file.
+     * @throws DuplicateUploadException if a file with identical content was already ingested
+     */
+    public IngestionResult ingest(String fileName, SourceType sourceType, InputStreamSource source) {
         LogParser parser = parserFactory.getParser(sourceType); // Strategy chosen by the Factory
-        IngestionJob job = jobRepository.save(IngestionJob.start(fileName, sourceType, now()));
+        String hash = sha256(source);
+        jobRepository.findByContentSha256(hash).ifPresent(existing -> {
+            throw new DuplicateUploadException(existing.getId());
+        });
+
+        IngestionJob job;
+        try {
+            job = jobRepository.save(IngestionJob.start(fileName, sourceType, hash, now()));
+        } catch (DataIntegrityViolationException race) {
+            // Two identical uploads at the same time: both passed the check above, but the
+            // UNIQUE constraint lets only one insert succeed.
+            throw new DuplicateUploadException(jobRepository.findByContentSha256(hash)
+                    .map(IngestionJob::getId).orElse(null));
+        }
         List<String> errorSamples = new ArrayList<>();
 
         // try-with-resources closes the reader even if an exception is thrown.
         // Reading line by line keeps memory constant regardless of file size.
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(source.getInputStream(), StandardCharsets.UTF_8))) {
             List<ParsedEvent> batch = new ArrayList<>(BATCH_SIZE);
             String line;
             int lineNumber = 0;
@@ -122,6 +148,23 @@ public class IngestionService {
         }
         eventInserter.insertAll(job.getId(), batch);
         batch.clear();
+    }
+
+    /** SHA-256 of the whole content as 64 hex characters, computed by streaming (constant memory). */
+    static String sha256(InputStreamSource source) {
+        try (InputStream in = source.getInputStream()) {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                digest.update(buffer, 0, read);
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not read uploaded file", e);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is always available in the JDK", e);
+        }
     }
 
     private static String describeFailure(int lineNumber, String reason, String line) {

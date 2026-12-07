@@ -38,6 +38,19 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
+# Detection rule thresholds: change here (or override with environment variables,
+# e.g. LOGSIFT_RULES_BRUTEFORCE_THRESHOLD=10) without changing code.
+logsift:
+  rules:
+    brute-force:
+      enabled: true
+      threshold: 5       # failed SSH logins ...
+      window: 10m        # ... from one IP within 10 minutes
+    web-scan:
+      enabled: true
+      threshold: 20      # HTTP 404 responses ...
+      window: 5m         # ... for one IP within 5 minutes
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
