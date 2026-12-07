@@ -10,7 +10,9 @@ spring:
 
   datasource:
     # No credentials in this file: they come from environment variables / .env.
-    url: jdbc:mysql://localhost:${DB_PORT:3306}/${MYSQL_DATABASE:logsift}
+    # rewriteBatchedStatements: the driver turns a JDBC batch of N inserts into one
+    # multi-row INSERT statement (one network round trip instead of N).
+    url: jdbc:mysql://localhost:${DB_PORT:3306}/${MYSQL_DATABASE:logsift}?rewriteBatchedStatements=true
     username: ${MYSQL_USER}
     password: ${MYSQL_PASSWORD}
 
@@ -21,12 +23,11 @@ spring:
       ddl-auto: validate
     # Disable "Open Session In View": DB access must happen inside the service layer,
     # not lazily while rendering a response. Avoids hidden queries in controllers/views.
+    # Times are LocalDateTime values that are UTC by convention (parsers convert to UTC,
+    # the Clock bean is UTC). DATETIME columns have no time zone, so no conversion happens
+    # on the way in or out. We deliberately do NOT set hibernate.jdbc.time_zone: with
+    # LocalDateTime it would make Hibernate shift values that plain JDBC writes unshifted.
     open-in-view: false
-    properties:
-      hibernate:
-        # Store and read all timestamps as UTC, regardless of the server's time zone.
-        jdbc:
-          time_zone: UTC
 
   flyway:
     enabled: true
