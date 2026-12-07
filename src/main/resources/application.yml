@@ -1,0 +1,37 @@
+spring:
+  application:
+    name: logsift
+
+  # Load a local .env file (if present) as extra properties, so the app and
+  # docker-compose share ONE source of credentials. Real env vars still win.
+  # The file is git-ignored; only .env.example is committed.
+  config:
+    import: optional:file:.env[.properties]
+
+  datasource:
+    # No credentials in this file: they come from environment variables / .env.
+    url: jdbc:mysql://localhost:${DB_PORT:3306}/${MYSQL_DATABASE:logsift}
+    username: ${MYSQL_USER}
+    password: ${MYSQL_PASSWORD}
+
+  jpa:
+    hibernate:
+      # Flyway owns the schema. Hibernate only checks that entities match the tables
+      # and refuses to start if they don't. It never creates or alters tables.
+      ddl-auto: validate
+    # Disable "Open Session In View": DB access must happen inside the service layer,
+    # not lazily while rendering a response. Avoids hidden queries in controllers/views.
+    open-in-view: false
+    properties:
+      hibernate:
+        # Store and read all timestamps as UTC, regardless of the server's time zone.
+        jdbc:
+          time_zone: UTC
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
