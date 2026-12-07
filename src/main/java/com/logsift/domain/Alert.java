@@ -1,5 +1,6 @@
 package com.logsift.domain;
 
+import com.logsift.exception.InvalidStatusTransitionException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -89,10 +90,10 @@ public class Alert {
         updatedAt = now;
     }
 
-    /** @throws IllegalStateException if the life cycle does not allow the transition */
+    /** @throws InvalidStatusTransitionException if the life cycle does not allow the transition */
     public void changeStatus(AlertStatus target, LocalDateTime now) {
         if (!status.canTransitionTo(target)) {
-            throw new IllegalStateException(
+            throw new InvalidStatusTransitionException(
                     "Cannot change alert status from " + status + " to " + target);
         }
         status = target;

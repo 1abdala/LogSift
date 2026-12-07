@@ -29,6 +29,11 @@ spring:
     # LocalDateTime it would make Hibernate shift values that plain JDBC writes unshifted.
     open-in-view: false
 
+  servlet:
+    multipart:
+      max-file-size: 50MB      # larger uploads get 413 Payload Too Large
+      max-request-size: 50MB
+
   flyway:
     enabled: true
     locations: classpath:db/migration
