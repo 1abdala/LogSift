@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -15,6 +16,10 @@ import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -36,11 +41,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Hibernate schema validation, JDBC batch inserts, JPQL/SQL queries and indexes,
  * transactions, JSON serialisation and the exception handler.
  *
- * <p>@SpringBootTest starts the full application context; @AutoConfigureMockMvc lets us call
- * the controllers through the real Spring MVC stack without opening a network port.
+ * <p>@SpringBootTest starts the full application context. Most tests use MockMvc (the real
+ * Spring MVC stack, called in-process); RANDOM_PORT also starts the embedded Tomcat on a free
+ * port for the one test that needs real HTTP behaviour (session handling).
  * The container is static: started once and shared by all tests in this class.
  */
-@SpringBootTest
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @Testcontainers
 class LogSiftIT {
@@ -48,6 +54,9 @@ class LogSiftIT {
     @Container
     @ServiceConnection // overrides spring.datasource.url/username/password with the container's
     static MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.4");
+
+    @LocalServerPort
+    private int port;
 
     @Autowired
     private MockMvc mvc;
@@ -210,6 +219,27 @@ class LogSiftIT {
                 .andExpect(jsonPath("$.message").value("Uploaded file is empty"));
 
         mvc.perform(get("/api/jobs/12345")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void webFormRedirectDoesNotPutSessionIdInUrl() throws Exception {
+        // Regression test for DEBUGGING.md bug #3. Needs real Tomcat: MockMvc does not do URL
+        // rewriting. A first request without cookies is exactly when Tomcat would add ;jsessionid.
+        HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+        HttpRequest post = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/alerts/999999/status"))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString("status=RESOLVED"))
+                .build();
+
+        HttpResponse<Void> response = client.send(post, HttpResponse.BodyHandlers.discarding());
+
+        assertThat(response.statusCode()).isEqualTo(302);
+        assertThat(response.headers().firstValue("Location")).hasValueSatisfying(location -> {
+            assertThat(location).endsWith("/alerts");
+            assertThat(location).doesNotContainIgnoringCase("jsessionid");
+        });
+        assertThat(response.headers().firstValue("Set-Cookie")).hasValueSatisfying(
+                cookie -> assertThat(cookie).startsWith("JSESSIONID="));
     }
 
     private long lastJobId() {
